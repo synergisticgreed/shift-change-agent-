@@ -62,3 +62,10 @@ def test_reply_guard_checks_dates():
     draft = "Done! Your drop on 2026-11-21 is now at 19:00 (cab A-D2)."
     assert not _same_facts(draft, "Done! Your drop on 2026-11-22 is now at 19:00.")
     assert _same_facts(draft, "All set: drop on 2026-11-21 at 19:00.")
+
+
+def test_reply_guard_keeps_questions():
+    """A yes/no question must stay a question, or the employee thinks it is already done."""
+    draft = "The 20:30 cab is full. The nearest free slot is 20:00. Want it?"
+    assert not _same_facts(draft, "Sure, I've moved you: 20:30 was full, so you're on 20:00.")
+    assert _same_facts(draft, "20:30 is full, but 20:00 has a seat. Shall I book it?")

@@ -132,13 +132,12 @@ def route_offer(s) -> str:
 # ---------- 3. reply (LLM, cannot change the outcome) ----------
 
 def reply(s, llm: LLM):
-    """Data Flow: result -> template draft -> budget.ask -> LLM rewrite -> fact check -> reply.
+    """Data Flow: result -> template draft -> [exact? send as is | LLM rewrite -> guard] -> reply.
     Limits: at most 1 call here, only with time left; otherwise the draft is sent as is.
     The draft is ready BEFORE the call, so a slow LLM can only cost time, never the answer."""
     draft = render(s["result"])
     text, calls = draft, s.get("llm_calls", 0)
-    # Questions and errors stay templated (no call); otherwise polish if budget allows
-    if s["result"]["outcome"] not in ("clarify", "unclear", "tool_error"):
+    if not _keep_exact(s):
         try:
             out = ask(llm, s, calls, REPLY_PROMPT, json.dumps({"draft": draft, "result": s["result"]}))
             calls += 1
@@ -149,7 +148,18 @@ def reply(s, llm: LLM):
             "messages": [{"role": "assistant", "content": text}]}
 
 
+def _keep_exact(s) -> bool:
+    """Replies the LLM must NOT rewrite, sent word for word:
+    - questions and errors (clarify / unclear / tool_error)
+    - any reply carrying an offer: it asks a yes/no question, and a rewrite once turned
+      "Want me to send it to your manager?" into "Sure, I'll send it", which misleads."""
+    return s["result"]["outcome"] in ("clarify", "unclear", "tool_error") or bool(s.get("offer"))
+
+
 def _same_facts(draft: str, out: str) -> bool:
-    """Guard: every date / time / #id in the draft must survive the rewrite."""
+    """Guard on the LLM rewrite: every date / time / #id survives, and a question
+    stays a question (the employee must still know a yes/no answer is expected)."""
     facts = re.findall(r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|#\d+", draft)
-    return bool(out.strip()) and len(out) < 400 and all(f in out for f in facts)
+    asks = draft.rstrip().endswith("?")
+    return (bool(out.strip()) and len(out) < 400 and all(f in out for f in facts)
+            and (not asks or "?" in out))

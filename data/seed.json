@@ -1,6 +1,6 @@
 {
   "companies": [
-    {"id": "acme", "name": "Acme Corp", "cutoff_minutes": 120, "seats": 4},
+    {"id": "acme", "name": "Acme Corp", "cutoff_minutes": 2800, "seats": 4},
     {"id": "globex", "name": "Globex Inc", "cutoff_minutes": 240, "seats": 6}
   ],
   "employees": [

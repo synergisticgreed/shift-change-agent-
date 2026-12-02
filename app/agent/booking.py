@@ -6,6 +6,7 @@ Data Flow: Intent -> roster tools (current trip, cab options) -> change dict
 from langgraph.types import interrupt
 
 from app.agent.state import identity
+from app.agent.templates import render
 from app.errors import tool_error
 from app.llm.budget import new_deadline
 from app.rules.engine import nearest_free
@@ -102,12 +103,17 @@ def apply(s):
 
 def escalate(s):
     """Data Flow: change -> requests.create_pending (DB row the manager can list) -> request id
-    -> wait_manager (pause). Separate node so the DB write is checkpointed BEFORE the pause."""
+    -> "with your manager" message saved to the chat -> wait_manager (pause).
+    Separate node so the DB write AND that message are checkpointed BEFORE the pause.
+    (The run pauses before the reply node, so this node writes the employee's message itself;
+    otherwise it would be missing from /chat/history after a page reload.)"""
     try:
         rid = rq.create_pending(identity(s), s["change"])
     except Exception:
         return tool_error("escalate")
-    return {"request_id": rid, "result": {"outcome": "pending", "request_id": rid}}
+    result = {"outcome": "pending", "request_id": rid}
+    return {"request_id": rid, "result": result, "reply": render(result),
+            "messages": [{"role": "assistant", "content": render(result)}]}
 
 
 def route_escalate(s) -> str:

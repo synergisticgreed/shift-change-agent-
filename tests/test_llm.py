@@ -109,3 +109,15 @@ def test_no_key_means_fake_llm(monkeypatch):
     assert isinstance(get_llm(), FakeLLM)
     monkeypatch.setattr(settings, "llm_api_key", "k")
     assert isinstance(get_llm(), GeminiLLM)
+
+
+def test_offer_is_sent_word_for_word(ctx, monkeypatch):
+    """Demo bug: the LLM rewrote "Want me to send it to your manager?" into
+    "Sure, I'll send it", so the employee never said yes. Offers now skip the rewrite."""
+    from datetime import datetime, time, timedelta
+    from tests.conftest import TODAY
+    ctx.set_now(datetime.combine(TODAY + timedelta(days=1), time(17, 0)))  # inside cut-off
+    llm = _use(ctx, monkeypatch, ScriptedLLM(GOOD, "Sure, I'll send it to your manager."))
+    r = ctx.chat("acme", "E101", "move my drop")
+    assert r["reply"].endswith("Want me to send it to your transport manager for approval?")
+    assert llm.calls == 1                                       # understand only, no rewrite

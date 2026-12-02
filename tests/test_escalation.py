@@ -82,3 +82,17 @@ def test_second_click_while_first_is_slow_gets_409(ctx, monkeypatch):
     assert _decide(ctx, rid).status_code == 409   # didn't wait past the 1 s lock cap
     first.join()
     assert rq.get_request(ASHA, rid)["status"] == "approved"
+
+
+def test_pending_message_survives_page_reload(ctx):
+    """Demo bug: after "yes" the chat showed "with your manager", but a reload lost it
+    (the run pauses before the reply node). Now escalate saves it to the chat itself."""
+    rid = _escalate(ctx)
+    history = ctx.client.get("/chat/history", headers=auth("acme", "E101")).json()
+    assert history[-1]["role"] == "assistant"
+    assert f"#{rid} is with your transport manager" in history[-1]["content"]
+
+    _decide(ctx, rid)  # after approval the outcome is appended right after it
+    history = ctx.client.get("/chat/history", headers=auth("acme", "E101")).json()
+    assert f"#{rid} is with your transport manager" in history[-2]["content"]
+    assert f"approved request #{rid}" in history[-1]["content"]
