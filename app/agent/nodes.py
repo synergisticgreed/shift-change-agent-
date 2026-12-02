@@ -23,7 +23,10 @@ Keys: action (change_time|cancel|status|confirm|decline|unclear), trip_type (pic
 date (YYYY-MM-DD|null), new_time (HH:MM 24h|null).
 "previous" is the last intent: use it for follow-ups like "make it 8 instead".
 "yes" = confirm, "no" = decline. Never guess a missing value: use null.
-If the message is about both pickup and drop, use trip_type null. Reply with JSON only."""
+If the message is about both pickup and drop, use trip_type null.
+Hints: "any update?" / "what's happening with my request" = status.
+pickup = going TO the office (morning, "come in late"); drop = going HOME (evening,
+"leave late/early", "go home"). Reply with JSON only."""
 
 REPLY_PROMPT = """Rewrite the draft as a short, friendly reply to an employee.
 Keep every time, date and number exactly. Do not add new offers or facts."""
@@ -54,10 +57,20 @@ def understand(s, llm: LLM):
                                             s.get("intent") or {}, today))
             break                         # LLM down / out of time -> code still handles it
     intent = merge(intent or Intent(action="unclear"), _prev(s))
+    intent = _evening_time(intent, s["messages"][-1]["content"])
     # An offer only survives into the very next "yes"/"no" (no stale offers)
     keep_offer = intent.action in ("confirm", "decline")
     return {"intent": intent.model_dump(mode="json"), "llm_calls": calls,
             "result": None, "change": None, "offer": s.get("offer") if keep_offer else None}
+
+
+def _evening_time(intent: Intent, message: str) -> Intent:
+    """'make it 7' for a DROP means 19:00, not 07:00. Done in code, not trusted to the LLM
+    (real Groq once booked 07:00). Same rule as the keyword parser; an explicit 'am' wins."""
+    t = intent.new_time
+    if intent.trip_type == "drop" and t and t.hour < 12 and not re.search(r"\d\s*a\.?m\b", message.lower()):
+        return intent.model_copy(update={"new_time": t.replace(hour=t.hour + 12)})
+    return intent
 
 
 def _prev(s) -> Intent | None:

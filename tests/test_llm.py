@@ -121,3 +121,16 @@ def test_offer_is_sent_word_for_word(ctx, monkeypatch):
     r = ctx.chat("acme", "E101", "move my drop")
     assert r["reply"].endswith("Want me to send it to your transport manager for approval?")
     assert llm.calls == 1                                       # understand only, no rewrite
+
+
+def test_drop_hour_is_read_as_evening_in_code(ctx, monkeypatch):
+    """Real Groq read "make it 7" as 07:00 for a drop -> no cab. Code now fixes 12h drop times,
+    whatever the LLM says; an explicit "am" is respected."""
+    seven_am = json.dumps({"action": "change_time", "trip_type": "drop", "date": TOMORROW, "new_time": "07:00"})
+    _use(ctx, monkeypatch, ScriptedLLM(seven_am, "x"))
+    r = ctx.chat("acme", "E101", "make my drop tomorrow 7")
+    assert r["status"] == "applied" and booked_cab("acme", "E101") == "A-D2"   # 19:00
+
+    _use(ctx, monkeypatch, ScriptedLLM(seven_am, "x"))
+    r = ctx.chat("acme", "E101", "make my drop tomorrow 7 am")
+    assert r["status"] == "no_cab"                                              # kept 07:00
